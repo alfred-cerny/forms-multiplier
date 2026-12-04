@@ -1,5 +1,6 @@
 <?php
 
+use Nette\Application\UI\Form;
 use Nette\Forms\Controls\SubmitButton;
 use Contributte\FormMultiplier\Submitter;
 
@@ -130,6 +131,109 @@ class CreateButtonTest extends \Codeception\TestCase\Test
 		$this->assertDomHas($dom, 'input[name="m[0][bar]"]');
 		$this->assertDomHas($dom, 'input[name="m[1][bar]"]');
 		$this->assertTrue($called);
+	}
+
+	/**
+	 * The multiplier is already created (2 of max 4 copies) and then gets its values set
+	 * (e.g. restoring a saved step in a wizard). The recreated copies must replace the old ones
+	 * in the copy counter, otherwise the create button disappears below the limit.
+	 */
+	public function testSetValuesDoesNotCountCopiesTwice()
+	{
+		$response = $this->services->form->createRequest(
+			MultiplierBuilder::create(2, 4)
+				->addCreateButton()
+				->addRemoveButton()
+				->createForm()
+		)->modifyForm(function (Form $form) {
+			$form['m']->createCopies();
+			$form['m']->setValues([
+				['bar' => 'foo'],
+				['bar' => 'foo2'],
+			]);
+		})->render();
+
+		$dom = $response->toDomQuery();
+
+		$this->assertDomHas($dom, 'input[name="m[0][bar]"][value="foo"]');
+		$this->assertDomHas($dom, 'input[name="m[1][bar]"][value="foo2"]');
+		$this->assertDomNotHas($dom, 'input[name="m[2][bar]"]');
+		$this->assertDomHas($dom, 'input[name="m[multiplier_creator]"]');
+	}
+
+	public function testSetValuesRepeatedlyKeepsCreateButton()
+	{
+		$response = $this->services->form->createRequest(
+			MultiplierBuilder::create(2, 4)
+				->addCreateButton()
+				->createForm()
+		)->modifyForm(function (Form $form) {
+			$form['m']->createCopies();
+
+			for ($i = 0; $i < 3; $i++) {
+				$form['m']->setValues([
+					['bar' => 'foo'],
+					['bar' => 'foo2'],
+				]);
+			}
+		})->render();
+
+		$this->assertDomHas($response->toDomQuery(), 'input[name="m[multiplier_creator]"]');
+	}
+
+	public function testSetValuesToMaxCopiesHidesCreateButton()
+	{
+		$response = $this->services->form->createRequest(
+			MultiplierBuilder::create(1, 2)
+				->addCreateButton()
+				->createForm()
+		)->modifyForm(function (Form $form) {
+			$form['m']->createCopies();
+			$form['m']->setValues([
+				['bar' => 'foo'],
+				['bar' => 'foo2'],
+			]);
+		})->render();
+
+		$dom = $response->toDomQuery();
+
+		$this->assertDomHas($dom, 'input[name="m[0][bar]"]');
+		$this->assertDomHas($dom, 'input[name="m[1][bar]"]');
+		$this->assertDomNotHas($dom, 'input[name="m[multiplier_creator]"]');
+	}
+
+	/**
+	 * The multiplier is full, so the create button is not attached.
+	 * Setting values must not fail on detaching it.
+	 */
+	public function testSetValuesWhenCreateButtonIsNotAttached()
+	{
+		$response = $this->services->form->createRequest(
+			MultiplierBuilder::create(2, 2)
+				->addCreateButton()
+				->createForm()
+		)->modifyForm(function (Form $form) {
+			$form['m']->createCopies();
+			$this->assertCount(0, $form['m']->getCreateButtons());
+
+			$form['m']->setValues([
+				['bar' => 'foo'],
+				['bar' => 'foo2'],
+			]);
+			$this->assertCount(0, $form['m']->getCreateButtons());
+
+			// Shrinking below the limit brings the create button back
+			$form['m']->setValues([
+				['bar' => 'foo'],
+			]);
+			$this->assertCount(1, $form['m']->getCreateButtons());
+		})->render();
+
+		$dom = $response->toDomQuery();
+
+		$this->assertDomHas($dom, 'input[name="m[0][bar]"][value="foo"]');
+		$this->assertDomNotHas($dom, 'input[name="m[1][bar]"]');
+		$this->assertDomHas($dom, 'input[name="m[multiplier_creator]"]');
 	}
 
 }

@@ -331,6 +331,7 @@ class Multiplier extends Container
 			}
 
 			$this->created = false;
+			$this->totalCopies = 0;
 			$this->detachCreateButtons();
 			$this->createCopies();
 		}
@@ -499,7 +500,10 @@ class Multiplier extends Container
 	private function detachCreateButtons(): void
 	{
 		foreach ($this->createButtons as $button) {
-			$this->removeComponentProperly($this->getComponent($button->getComponentName()));
+			$component = $this->getComponent($button->getComponentName(), false);
+			if ($component !== null) {
+				$this->removeComponentProperly($component);
+			}
 		}
 	}
 
